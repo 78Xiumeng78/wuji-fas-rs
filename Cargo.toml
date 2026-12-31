@@ -45,7 +45,7 @@ frame-analyzer = { git = "https://github.com/shadow3aaa/frame-analyzer-ebpf", re
 dumpsys-rs = { git = "https://github.com/shadow3aaa/dumpsys-rs" }
 mimalloc = { version = "0.1.48", features = ["no_thp", "override"] }
 num_cpus = "1.17.0"
-nix = { version = "0.31.1", features = ["sched"] }
+nix = { version = "0.32.0", features = ["sched"] }
 
 [build-dependencies]
 anyhow = "1.0.101"
