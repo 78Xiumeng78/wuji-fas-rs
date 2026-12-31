@@ -1,0 +1,22 @@
+# 无极调度改动版 标准配置
+#   ★ 四套模式（powersave/balance/performance/fast）已删 —— 只留 [performance]，常开
+#   ★ scene_game_list 已删 —— 游戏表只看这里的 [game_list]
+[config]
+keep_std = true
+
+[game_list]
+"com.hypergryph.arknights" = [30, 60]
+"com.miHoYo.Yuanshen" = [30, 60]
+"com.miHoYo.enterprise.NGHSoD" = [30, 60, 90]
+"com.miHoYo.hkrpg" = [30, 60, 90, 120]
+"com.kurogame.mingchao" = [24, 30, 45, 60]
+"com.pwrd.hotta.laohu" = [25, 30, 45, 60, 90]
+"com.mojang.minecraftpe" = [60, 90, 120]
+"com.netease.party" = [30, 60]
+"com.shangyoo.neon" = 60
+"com.tencent.tmgp.pubgmhd" = [60, 90, 120]
+"com.tencent.tmgp.sgame" = [30, 60, 90, 120]
+
+[performance]
+margin_fps = 0.3
+core_temp_thresh = 95000

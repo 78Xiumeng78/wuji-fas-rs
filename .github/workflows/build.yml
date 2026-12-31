@@ -1,0 +1,89 @@
+# 无极调度改动版 —— fas-rs 构建
+#
+# 产出（两个 artifact）：
+#   fas-rs-bin  → target/aarch64-linux-android/release/fas-rs   （aarch64 android ELF）
+#   webroot     → webui/webroot/                                 （Next.js 静态导出，KernelSU WebUI 用）
+#
+# 环境照抄上游 .github/workflows/ci.yml：
+#   NDK 27.0.12077973 / nightly + rust-src / cargo-ndk 4.1.2 / bpf-linker 0.13.0 / gcc-multilib
+
+name: build-fas-rs
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: 27.0.12077973
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ndk;${{ env.NDK_VERSION }}
+
+      - name: Setup ndk env
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Setup rust toolchains
+        run: |
+          rustup toolchain install nightly
+          rustup default nightly
+          rustup target add aarch64-linux-android
+          rustup component add rust-src
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Install bpf-linker for frame-analyzer
+        run: |
+          curl -fsSL --retry 3 -o bpf-linker.tar.zst https://github.com/aya-rs/bpf-linker/releases/download/v0.13.0/bpf-linker-x86_64-unknown-linux-musl.tar.zst
+          echo '0e9b2b30f68898177f1cb6f0ecbfa909a82479473a49a0ef66529fd088e3e410  bpf-linker.tar.zst' | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar --zstd -xf bpf-linker.tar.zst -C "$HOME/.local/bin"
+          "$HOME/.local/bin/bpf-linker" --version
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Other deps
+        run: |
+          sudo apt update
+          sudo apt install -y gcc-multilib
+
+      - name: Build fas-rs (release)
+        env:
+          RUSTFLAGS: -C default-linker-libraries
+        run: |
+          cargo +nightly ndk --platform 31 -t arm64-v8a \
+            build --target aarch64-linux-android -Z build-std -Z trim-paths --release
+
+      - name: Build webui
+        continue-on-error: true
+        run: |
+          cd webui
+          npm install
+          npm run build
+
+      - name: Upload fas-rs binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: fas-rs-bin
+          path: target/aarch64-linux-android/release/fas-rs
+
+      - name: Upload webroot
+        uses: actions/upload-artifact@v4
+        with:
+          name: webroot
+          path: webui/webroot
+          if-no-files-found: ignore

@@ -1,0 +1,85 @@
+// Copyright 2024-2025, shadow3, shadow3aaa
+//
+// This file is part of fas-rs.
+//
+// fas-rs is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// fas-rs is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with fas-rs. If not, see <https://www.gnu.org/licenses/>.
+
+use std::{fs, path::Path, sync::mpsc::Sender, time::Duration};
+
+use inotify::{Inotify, WatchMask};
+use log::{debug, error};
+
+use super::data::ConfigData;
+use crate::framework::error::Result;
+
+const MAX_RETRY_COUNT: u8 = 10;
+
+// 无极调度改动版：scene（/data/data/com.omarea.vtools/.../games.xml）的读取
+// 和监听全删了 —— 游戏表由我们自己的 games.toml 决定。
+
+pub(super) fn wait_and_read(path: &Path, std_path: &Path, sx: &Sender<ConfigData>) -> Result<()> {
+    let std_config = read_config(std_path)?;
+
+    loop {
+        match read_config_with_retry(path) {
+            Ok(config) => {
+                sx.send(config).unwrap();
+            }
+            Err(e) => {
+                error!("Too many retries reading config: {e}");
+                error!("Using standard profile until user config is available.");
+                sx.send(std_config.clone()).unwrap();
+            }
+        }
+
+        wait_until_update(path)?;
+    }
+}
+
+fn read_config(path: &Path) -> Result<ConfigData> {
+    let content = fs::read_to_string(path)?;
+    let config = toml::from_str(&content)?;
+    Ok(config)
+}
+
+fn read_config_with_retry(path: &Path) -> Result<ConfigData> {
+    let mut retry_count = 0;
+
+    loop {
+        match read_config(path) {
+            Ok(config) => return Ok(config),
+            Err(e) => {
+                debug!("Failed to read config at {}: {e}", path.display());
+                retry_count += 1;
+                if retry_count >= MAX_RETRY_COUNT {
+                    return Err(e);
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    }
+}
+
+fn wait_until_update(path: &Path) -> Result<()> {
+    let mut inotify = Inotify::init()?;
+
+    inotify
+        .watches()
+        .add(path, WatchMask::MODIFY | WatchMask::CLOSE_WRITE)?;
+
+    let mut buffer = [0; 1024];
+    inotify.read_events_blocking(&mut buffer)?;
+
+    Ok(())
+}
